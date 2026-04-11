@@ -41,9 +41,10 @@ function escapeHtml(s) {
   return d.innerHTML;
 }
 
-function stars(n) {
+function stars(n, symbol = "★") {
   const r = Math.min(5, Math.max(1, Number(n) || 1));
-  return "★".repeat(r) + "☆".repeat(5 - r);
+  const emptySymbol = symbol === "★" ? "☆" : ""; 
+  return symbol.repeat(r) + emptySymbol.repeat(symbol === "★" ? 5 - r : 0);
 }
 
 function ensureLeafletIcons() {
@@ -130,15 +131,27 @@ function renderCatalog() {
     card.dataset.id = e.id;
     node.querySelector(".review-title").textContent = e.stallName || "Tanpa nama";
     node.querySelector(".review-stars").textContent = stars(e.rating);
+    
+    const jokiEl = node.querySelector(".review-joki");
+    if (jokiEl) {
+      jokiEl.textContent = e.jokiRating ? `Joki: ${stars(e.jokiRating, "⭐")}` : "";
+    }
+
     node.querySelector(".review-area").textContent = `📍 ${e.area || "—"}`;
     node.querySelector(".review-dishes").textContent = e.dishes ? `Hidangan: ${e.dishes}` : "";
     node.querySelector(".review-notes").textContent = e.notes ? e.notes : "";
+    
     const peer = e.sharedFrom ? ` · Dari: ${e.sharedFrom}` : "";
     const coord =
       e.lat != null && e.lng != null && !Number.isNaN(Number(e.lat)) && !Number.isNaN(Number(e.lng))
         ? ` · ${Number(e.lat).toFixed(4)}, ${Number(e.lng).toFixed(4)}`
         : "";
-    node.querySelector(".review-meta").textContent = `Lawatan: ${e.visited || "—"}${coord}${peer}`;
+    
+    const banjirLevels = ["", "Kering", "Sikit Seghok", "Standard", "Banjir", "Tsunami"];
+    const banjirStatus = e.banjir ? banjirLevels[e.banjir] : "Standard";
+
+    node.querySelector(".review-meta").textContent = `Lawatan: ${e.visited || "—"}${coord}${peer} · 🌊 ${banjirStatus}`;
+    
     node.querySelector(".btn-delete").addEventListener("click", () => {
       if (!confirm("Buang lawatan ini?")) return;
       state.entries = state.entries.filter((x) => x.id !== e.id);
@@ -147,7 +160,6 @@ function renderCatalog() {
     });
     root.appendChild(node);
   }
-
   renderPeerFeed();
 }
 
@@ -205,11 +217,15 @@ document.getElementById("form-entry")?.addEventListener("submit", (ev) => {
   const dishes = String(fd.get("dishes") || "").trim();
   const notes = String(fd.get("notes") || "").trim();
   const rating = Number(fd.get("rating")) || 3;
+  const jokiRating = Number(fd.get("jokiRating")) || 0; 
+  const banjir = Number(fd.get("banjir")) || 3;
   const visited = String(fd.get("visited") || "");
-  let lat = fd.get("lat");
-  let lng = fd.get("lng");
-  lat = lat === "" || lat == null ? null : Number(lat);
-  lng = lng === "" || lng == null ? null : Number(lng);
+  
+  let latRaw = fd.get("lat");
+  let lngRaw = fd.get("lng");
+  let lat = (latRaw === "" || latRaw == null) ? null : Number(latRaw);
+  let lng = (lngRaw === "" || lngRaw == null) ? null : Number(lngRaw);
+
   if (!stallName || !area || !visited) return;
 
   state.entries.push({
@@ -219,12 +235,19 @@ document.getElementById("form-entry")?.addEventListener("submit", (ev) => {
     dishes,
     notes,
     rating,
+    jokiRating,
+    banjir,
     visited,
     lat: lat != null && !Number.isNaN(lat) ? lat : null,
     lng: lng != null && !Number.isNaN(lng) ? lng : null,
   });
+
   saveState();
   ev.target.reset();
+  
+  const bl = document.getElementById('banjir-label');
+  if (bl) bl.textContent = "Standard";
+
   const vd = ev.target.querySelector('[name="visited"]');
   if (vd) vd.value = todayYmd();
   renderAll();
@@ -255,7 +278,8 @@ document.getElementById("form-profile")?.addEventListener("submit", (ev) => {
   saveState();
 });
 
-document.getElementById("profile-name").value = state.profileName;
+const pNameInput = document.getElementById("profile-name");
+if (pNameInput) pNameInput.value = state.profileName;
 
 document.getElementById("btn-export")?.addEventListener("click", () => {
   const payload = {
@@ -305,6 +329,8 @@ document.getElementById("input-import")?.addEventListener("change", async (ev) =
         dishes: String(raw.dishes || "").trim(),
         notes: String(raw.notes || "").trim(),
         rating: Math.min(5, Math.max(1, Number(raw.rating) || 3)),
+        jokiRating: Number(raw.jokiRating) || 0,
+        banjir: Number(raw.banjir) || 3,
         visited: String(raw.visited || raw.date || todayYmd()),
         lat: raw.lat != null ? Number(raw.lat) : null,
         lng: raw.lng != null ? Number(raw.lng) : null,
@@ -320,9 +346,68 @@ document.getElementById("input-import")?.addEventListener("change", async (ev) =
   }
 });
 
+const banjirSlider = document.getElementById('banjir-slider');
+const banjirLabel = document.getElementById('banjir-label');
+const levels = ["", "Kering", "Sikit Seghok", "Standard", "Banjir", "Tsunami Mat!"];
+
+banjirSlider?.addEventListener('input', (e) => {
+  if (banjirLabel) banjirLabel.textContent = levels[e.target.value];
+});
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+document.getElementById('btn-search')?.addEventListener('click', async () => {
+  const query = document.getElementById('map-search').value;
+  const resultsContainer = document.getElementById('search-results');
+  
+  if (!query) return;
+  
+  resultsContainer.innerHTML = '<p style="padding: 10px;">Mencari...</p>';
+
+  try {
+    // Switch to Photon API
+    const response = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lat=5.41&lon=100.33`);
+    const data = await response.json();
+
+    resultsContainer.innerHTML = ''; 
+
+    if (!data.features || data.features.length === 0) {
+      resultsContainer.innerHTML = '<p style="padding: 10px;">Lokasi tidak dijumpai.</p>';
+      return;
+    }
+
+    data.features.forEach(feature => {
+      const item = feature.properties;
+      const [lon, lat] = feature.geometry.coordinates; // Photon uses [lng, lat]
+      
+      const div = document.createElement('div');
+      div.style.padding = '12px';
+      div.style.borderBottom = '1px solid #383838';
+      div.style.cursor = 'pointer';
+      div.style.fontSize = '14px';
+
+      // Construct a nice address string
+      const name = item.name || "";
+      const street = item.street || "";
+      const city = item.city || "";
+      const fullAddress = [name, street, city].filter(Boolean).join(", ");
+
+      div.textContent = fullAddress;
+      
+      div.onclick = () => {
+        document.getElementById('input-lat').value = lat;
+        document.getElementById('input-lng').value = lon;
+        document.getElementById('map-search').value = name || street || query;
+        resultsContainer.innerHTML = '';
+      };
+      resultsContainer.appendChild(div);
+    });
+  } catch (error) {
+    resultsContainer.innerHTML = '<p style="padding: 10px;">Ralat sambungan.</p>';
+  }
+});
   });
 }
 

@@ -17,7 +17,7 @@
 <body>
   <header class="header">
     <h1>kandartologi</h1>
-    <p class="tagline">POC: catat gerai Nasi Kandar yang anda cuba — data dalam telefon sahaja (macam mechaok)</p>
+    <p class="tagline">POC: catat gerai Nasi Kandar yang anda cuba — data dalam telefon sahaja</p>
   </header>
 
   <nav class="nav-tabs" role="tablist" aria-label="Main">
@@ -40,30 +40,74 @@
           <label class="span-2">Hidangan yang dicuba
             <input type="text" name="dishes" maxlength="300" placeholder="Ayam goreng, kuah campur…" />
           </label>
-          <label>Rating
-            <select name="rating" required>
-              <option value="5">5 — power</option>
-              <option value="4">4</option>
-              <option value="3">3</option>
-              <option value="2">2</option>
-              <option value="1">1</option>
-            </select>
+          
+          <div class="form-grid span-2" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: 0;">
+            <label>Rating Keseluruhan
+              <select name="rating" required>
+                <option value="5">5 — Power</option>
+                <option value="4">4</option>
+                <option value="3" selected>3</option>
+                <option value="2">2</option>
+                <option value="1">1</option>
+              </select>
+            </label>
+            <label>Skill Joki (Mixing)
+              <select name="jokiRating">
+                <option value="5">⭐⭐⭐⭐⭐ (Sifu)</option>
+                <option value="4">⭐⭐⭐⭐</option>
+                <option value="3" selected>⭐⭐⭐</option>
+                <option value="2">⭐⭐</option>
+                <option value="1">⭐ (Amatur)</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="span-2" style="margin-top: 10px;">
+            Tahap Banjir: <span id="banjir-label" style="font-weight: bold; color: #d32f2f;">Standard</span>
+            <input type="range" name="banjir" id="banjir-slider" min="1" max="5" value="3" step="1" style="width: 100%; margin-top: 8px;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: #666;">
+              <span>Kering</span>
+              <span>Sikit</span>
+              <span>Standard</span>
+              <span>Banjir</span>
+              <span>Tsunami</span>
+            </div>
           </label>
-          <label>Tarikh lawatan
+
+          <label class="span-2">Tarikh lawatan
             <input type="date" name="visited" required />
           </label>
+
           <label class="span-2">Nota
             <textarea name="notes" rows="2" maxlength="800" placeholder="Perasaan, queue, parking…"></textarea>
           </label>
-          <div class="loc-row span-2">
-            <label class="coord">Lat (pilihan)
-              <input type="number" name="lat" step="any" placeholder="5.41" />
-            </label>
-            <label class="coord">Lng (pilihan)
-              <input type="number" name="lng" step="any" placeholder="100.33" />
-            </label>
-            <button type="button" id="btn-geo" class="btn-ghost">Ambil lokasi</button>
-          </div>
+
+          <div class="span-2" style="margin-top: 10px;">
+  <label>Cari Lokasi
+    <div style="display: flex; gap: 0.5rem;">
+      <input type="text" id="map-search" placeholder="Cari kedai atau jalan..." style="flex-grow: 1;">
+      <button type="button" id="btn-search" class="btn-ghost">Cari</button>
+    </div>
+  </label>
+  <div id="search-results" style="font-size: 0.8rem; background: #2a2a2a; border-radius: 4px; margin-top: 5px; max-height: 150px; overflow-y: auto;"></div>
+
+  <div style="display: flex; align-items: center; margin: 15px 0; color: #666; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;">
+    <div style="flex: 1; height: 1px; background: #444;"></div>
+    <div style="padding: 0 10px;">ATAU</div>
+    <div style="flex: 1; height: 1px; background: #444;"></div>
+  </div>
+
+  <div class="loc-row">
+    <label class="coord">Lat
+      <input type="number" name="lat" id="input-lat" step="any" placeholder="5.41..." />
+    </label>
+    <label class="coord">Lng
+      <input type="number" name="lng" id="input-lng" step="any" placeholder="100.33..." />
+    </label>
+    <button type="button" id="btn-geo" class="btn-ghost" title="Guna GPS Telefon">📍 GPS</button>
+  </div>
+</div>
+
           <div class="form-actions span-2">
             <button type="submit">Simpan ke katalog</button>
           </div>
@@ -85,8 +129,8 @@
 
     <section id="panel-map" class="panel" role="tabpanel" hidden>
       <div class="card map-card">
-        <p class="map-hint">Pin muncul jika lat/lng disimpan. Peta memerlukan internet untuk jubin OSM.</p>
-        <div id="map" class="map" role="application" aria-label="Peta lawatan"></div>
+        <p class="map-hint">Pin muncul jika lat/lng disimpan.</p>
+        <div id="map" class="map" role="application"></div>
       </div>
     </section>
 
@@ -101,7 +145,6 @@
 
       <div class="card">
         <h2 class="card-title">Kongsi fail</h2>
-        <p class="hint">Hantar fail JSON kepada kawan; mereka <strong>import</strong> di telefon mereka untuk gabung senarai (tiada pelayan — POC).</p>
         <div class="share-actions">
           <button type="button" id="btn-export">Eksport katalog (JSON)</button>
           <label class="file-label btn-ghost">
@@ -112,25 +155,24 @@
       </div>
 
       <div class="card community">
-        <h2 class="card-title">Orang lain &amp; interaksi (POC)</h2>
-        <p class="hint">Versi penuh perlu akaun &amp; pangkalan data. Di sini: <strong>import JSON</strong> rakan = “ulasan orang lain” muncul dalam katalog dengan tanda <em>Dari: …</em></p>
+        <h2 class="card-title">Orang lain &amp; interaksi</h2>
         <ul id="peer-feed" class="peer-feed"></ul>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <p>kandartologi POC — <strong>localStorage</strong> sahaja. Pasang sebagai PWA jika mahu ikon di skrin utama.</p>
-    <p class="footer-donate">
-      <a class="donate-link" href="https://github.com/sponsors/rafieq-afed" target="_blank" rel="noopener noreferrer">Donate / support us</a>
-    </p>
+    <p>kandartologi POC — <strong>localStorage</strong> sahaja.</p>
   </footer>
 
   <template id="tpl-card">
     <article class="review-card" data-id="">
       <header class="review-head">
-        <h3 class="review-title"></h3>
-        <span class="review-stars" aria-label="Rating"></span>
+        <div>
+          <h3 class="review-title"></h3>
+          <span class="review-joki" style="font-size: 0.8rem; color: #ff9800; display: block;"></span>
+        </div>
+        <span class="review-stars"></span>
       </header>
       <p class="review-area"></p>
       <p class="review-dishes"></p>
